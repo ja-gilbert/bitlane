@@ -12,7 +12,7 @@ the test suite; the benchmark only times them.
 at 1.3 billion tests per second. That is 3.9 times Verilator on 24 worker threads in
 the table below, but that column is noisy: across benchmark runs the ratio has been
 2.6 to 3.9, and against the median of forty Verilator runs it is about 3. It is also
-1.9 times a vectorised single-core C version of the same algorithm at its best batch
+1.9 times a vectorized single-core C version of the same algorithm at its best batch
 size (4.6 times at the same batch size). With 100,000 tests per run or fewer, or on
 designs of one or two dozen gates, that single-core C version beats the GPU; Verilator
 on 24 threads beats it only at 10,000 tests or fewer. The time runs from packed
@@ -66,7 +66,7 @@ More detail:
    planner reuses buffers, so the ALU's 318 nets need 148 rows.
 4. **The kernel** ([`cuda/kernel.cu`](cuda/kernel.cu)). One launch per level, one
    thread per (gate, word). Thread `i` of a launch takes the level's gate `i / n_words`
-   and word `i % n_words`, so neighbouring threads read and write neighbouring words of
+   and word `i % n_words`, so neighboring threads read and write neighboring words of
    the same rows and the memory accesses coalesce.
 5. **The clock.** Each cycle applies the inputs, evaluates the levels in order, samples
    the outputs, then lets every flip-flop capture its D: read every D first, then

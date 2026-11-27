@@ -56,7 +56,7 @@ int main(int, char **argv) {{
 
     // With several threads the workers start before the clock as well and wait at a
     // gate until all of them are running, so creating threads is never timed. Nor is a
-    // model's first eval, which initialises it and takes a lock the workers queue on.
+    // model's first eval, which initializes it and takes a lock the workers queue on.
     std::atomic<size_t> ready{{0}}, done{{0}};
     std::atomic<bool> go{{false}};
     std::vector<std::thread> workers;

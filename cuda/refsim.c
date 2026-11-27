@@ -78,7 +78,7 @@ void bitlane_run(bitlane_sim *sim, const uint32_t *stim_words, uint32_t *probe_w
                 uint32_t *y = vals + (size_t)sim->out_net[g] * n_words;
                 // One statement per word of 32 tests. On the GPU each (gate, word) is a
                 // thread that runs this switch once. Here the switch sits outside the word
-                // loop so the compiler can vectorise each loop: 2 to 4 times faster.
+                // loop so the compiler can vectorize each loop: 2 to 4 times faster.
                 switch (sim->kind[g]) {
                 case NOT: for (int w = 0; w < n_words; w++) y[w] = ~a[w]; break;
                 case AND: for (int w = 0; w < n_words; w++) y[w] = a[w] & b[w]; break;

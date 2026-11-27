@@ -68,7 +68,7 @@ last kernel, 19 launches and the gaps between them, takes 0.38 ms per million AL
 at the GPU's normal clocks, about 2.6 billion tests per second if the copies were free.
 The 19 kernels themselves (the 17 levels and the two row copies) add up to 0.26 to
 0.31 ms in the profiles, at a lower clock than normal, so at least a sixth and probably
-a third of that is launch and synchronisation overhead, which is why fewer, larger
+a third of that is launch and synchronization overhead, which is why fewer, larger
 launches is the next step. The state machine's 181 launches of a few microseconds each
 are the extreme case. The benchmark's 1.3 billion includes the copies.
 

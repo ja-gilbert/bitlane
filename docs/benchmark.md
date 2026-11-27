@@ -94,7 +94,7 @@ one pays off when an open simulator is reused.
 **The algorithm matters more than the hardware.** The single-core C reference beats
 Verilator on 24 threads on the mux and the state machine at every size, by 3.6 times
 and by 32 times at one million tests. Verilator simulates one test at a time; packing
-32 tests into a word, which the compiler then vectorises, is what makes both the C
+32 tests into a word, which the compiler then vectorizes, is what makes both the C
 version and the GPU version fast.
 
 **The GPU's curve is still rising at one million tests**, on all three designs: from
@@ -128,7 +128,7 @@ time, the median of five runs. File I/O is never timed for any simulator.
   `-O3 -march=native`. The stimulus is in memory and the timer is around the simulation
   loop alone. With 24 threads, each thread has its own model instance and simulates
   its share of the tests; the threads are started, and each model has run once, before
-  the timer starts. Verilator's own `--threads` option parallelises within one model,
+  the timer starts. Verilator's own `--threads` option parallelizes within one model,
   which suits large designs and is not the fair baseline for running independent tests
   in parallel, so it is not in the tables.
 - **Before timing.** The C reference and the GPU run the same workload untimed for 1.5

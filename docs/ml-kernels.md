@@ -4,7 +4,7 @@ The kernel is small, but several of the questions it raised come up in ML kernel
 The numbers below are from [the benchmark](benchmark.md) and [the profile](profiling.md).
 
 - **Layout decides whether accesses coalesce.** `vals[row][word]` with one thread per
-  word puts neighbouring threads on neighbouring addresses. It is the same choice as
+  word puts neighboring threads on neighboring addresses. It is the same choice as
   which dimension of a tensor is contiguous. The profiler added the alignment lesson:
   at one million tests a row of 125,000 bytes is not a multiple of 32, and the data
   loads cost 19% more memory sectors per request than at four million; padding the row
@@ -12,7 +12,7 @@ The numbers below are from [the benchmark](benchmark.md) and [the profile](profi
 - **A level is an elementwise kernel, not a matrix multiply.** Each thread loads two
   or three words and stores one for a single bitwise operation: the low arithmetic
   intensity of an activation function, not of a dense layer. Frameworks fuse such
-  kernels into their neighbours, and fusing levels would be the same move.
+  kernels into their neighbors, and fusing levels would be the same move.
 - **Buffers are reused by lifetime.** Row reuse is the memory planning an ML compiler
   does for a graph's intermediate tensors: two values share memory when their lifetimes
   do not overlap. Here it halved the footprint and made the CPU version 31% faster at
@@ -27,7 +27,7 @@ The numbers below are from [the benchmark](benchmark.md) and [the profile](profi
   per call costs, and the packing that the benchmark leaves out costs more than the run
   it feeds. Frameworks keep memory pools, and keep data in the layout the kernel wants,
   for the same reasons.
-- **Launches are asynchronous, so a timer needs a synchronisation point.** Timing the
+- **Launches are asynchronous, so a timer needs a synchronization point.** Timing the
   launch loop alone would measure how fast work is queued.
 - **A measurement has to control the machine's state.** The same kernel ran up to ten
   times slower when the GPU had idled for a few seconds beforehand, and over 40%

@@ -16,9 +16,9 @@ import matplotlib.pyplot as plt
 
 RESULTS = Path(__file__).resolve().parents[1] / "results"
 DESIGNS = ["mux", "alu", "fsm"]
-# Matplotlib's default colours, fixed per simulator so that a line keeps its colour in
+# Matplotlib's default colors, fixed per simulator so that a line keeps its color in
 # every panel and matches the one legend. "Verilator, N threads" takes C3 whatever N is.
-COLOURS = {
+COLORS = {
     "C reference": "C0",
     "Icarus": "C1",
     "Verilator, 1 thread": "C2",
@@ -37,8 +37,8 @@ def main() -> None:
         for column in rows[0]:
             if column not in ("tests", "cycles", "cold"):
                 rates = [row["tests"] / row[column] for row in rows]
-                colour = COLOURS.get(column, "C3")
-                axis.plot(tests, rates, marker="o", color=colour, label=column)
+                color = COLORS.get(column, "C3")
+                axis.plot(tests, rates, marker="o", color=color, label=column)
         cycles = rows[0]["cycles"]
         per_test = "1 cycle" if cycles == 1 else f"{cycles} cycles"
         axis.set_title(f"{report['design']}, {per_test} per test")

@@ -34,7 +34,7 @@ def gate_levels(netlist: Netlist) -> list[int]:
                 waiting[i] += 1
 
     net_level = defaultdict(int)  # inputs, constants and flop outputs stay at 0
-    level = [0] * len(gates)  # 0 means not levelled yet
+    level = [0] * len(gates)  # 0 means not leveled yet
     ready = deque(i for i, count in enumerate(waiting) if count == 0)
     while ready:
         i = ready.popleft()
