@@ -1,4 +1,4 @@
-"""The packed-bit simulator against integer models."""
+"""The packed-bit simulators against integer models."""
 
 import numpy as np
 import pytest

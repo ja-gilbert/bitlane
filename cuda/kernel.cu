@@ -1,7 +1,7 @@
 // The CUDA kernel: refsim.c with its two inner loops turned into a grid of threads.
 // One kernel launch per level, one thread per (gate, word of 32 tests). All state
-// stays on the GPU: open allocates every buffer once, and each run sends the stimulus
-// up in one copy before the first cycle and brings the outputs back in one after the last.
+// stays on the GPU: open allocates every buffer once, and each run uploads the stimulus
+// once, before the first cycle, and downloads the outputs once, after the last cycle.
 
 #include <chrono>
 #include <cstdio>
@@ -15,8 +15,8 @@ enum { NOT, AND, OR, XOR, MUX };  // the order of KINDS in levels.py
 static const int BLOCK = 256;     // threads per block
 
 // One thread: gate `first + i / n_words` of this level, on word `i % n_words`.
-// Consecutive threads take consecutive words of the same gate, so each of the three
-// reads and the write walks along one row of vals: the accesses coalesce.
+// Consecutive threads take consecutive words of the same gate, so the three reads and
+// the write each walk along one row of vals: the accesses coalesce.
 __global__ void eval_level(uint32_t *vals, const uint8_t *kind, const int32_t *in_nets,
                            const int32_t *out_net, int first, int n_gates, int n_words) {
     size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
@@ -36,8 +36,8 @@ __global__ void eval_level(uint32_t *vals, const uint8_t *kind, const int32_t *i
     vals[(size_t)out_net[g] * n_words + w] = y;
 }
 
-// Row r of dst (or row dst_row[r]) = row r of src (or row src_row[r]); one thread per
-// word. Applies the stimulus, samples the probes and does both halves of the clock edge.
+// Copies row src_row[r] of src to row dst_row[r] of dst, one thread per word. A null
+// src_row or dst_row means row r itself. Every row copy on the GPU goes through here.
 __global__ void copy_rows(uint32_t *dst, const int32_t *dst_row, const uint32_t *src,
                           const int32_t *src_row, int n_rows, int n_words) {
     size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
@@ -78,7 +78,7 @@ struct bitlane_gpu_sim {
     int32_t *level_start;  // on the host: the launch loop reads it
     uint8_t *kind;         // everything below lives on the GPU
     int32_t *in_nets, *out_net, *flop_d, *flop_q, *stim_net, *probe_net;
-    uint32_t *vals;   // one row of n_words per net
+    uint32_t *vals;   // n_nets rows of n_words words
     uint32_t *next;   // one row per flop: what it will capture at the edge
     uint32_t *stim;   // the stimulus rows of every cycle
     uint32_t *probe;  // the probed output rows of every cycle
@@ -108,8 +108,9 @@ bitlane_gpu_sim *bitlane_open_gpu(
     sim->stim = on_gpu<uint32_t>(nullptr, (size_t)n_cycles * n_stim * n_words);
     sim->probe = on_gpu<uint32_t>(nullptr, (size_t)n_cycles * n_probe * n_words);
     check(cudaMemset(sim->vals, 0, (size_t)n_nets * n_words * sizeof(uint32_t)));
-    check(cudaMemset(sim->vals + n_words, 0xFF, n_words * sizeof(uint32_t)));  // net 1 is 1
-    check(cudaDeviceSynchronize());  // open's queued work is finished, and counted, here
+    check(cudaMemset(sim->vals + n_words, 0xFF, n_words * sizeof(uint32_t)));  // row 1 is constant 1
+    // Wait for the memsets above, so their time lands in open, not in the first run.
+    check(cudaDeviceSynchronize());
     return sim;
 }
 
@@ -121,8 +122,8 @@ void bitlane_run_gpu(bitlane_gpu_sim *sim, const uint32_t *stim_words, uint32_t 
 
     check(cudaMemcpy(sim->stim, stim_words, sim->n_cycles * stim_cycle * sizeof(uint32_t),
                      cudaMemcpyHostToDevice));
-    // Every run starts from reset. Only the flop outputs carry state from one run to the
-    // next: every other net is an input, a constant, or recomputed before it is read.
+    // Every run starts with all flops at 0. Only the flop outputs carry state from one run
+    // to the next: every other net is an input, a constant, or recomputed before it is read.
     check(cudaMemset(sim->next, 0, (size_t)n_flops * n_words * sizeof(uint32_t)));
     rows(vals, sim->flop_q, sim->next, nullptr, n_flops, n_words);
 
@@ -153,9 +154,8 @@ void bitlane_close_gpu(bitlane_gpu_sim *sim) {
     delete sim;
 }
 
-// This laptop's GPU drops to a low clock after a few idle seconds, and a light workload
-// does not bring it back up. This keeps it busy for `milliseconds`, filling a 256 MB
-// buffer over and over, so that a benchmark can start every timed run at the full clock.
+// The RTX 4060 Laptop GPU idles at a low clock that a light workload does not raise.
+// This fills memory for `milliseconds` so that a timed run starts at the full clock.
 // It waits for each fill so that the deadline counts finished fills, not queued ones.
 void bitlane_wake_gpu(int milliseconds) {
     const size_t bytes = 256 << 20;

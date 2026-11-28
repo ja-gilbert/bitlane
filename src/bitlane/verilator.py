@@ -1,4 +1,4 @@
-"""Run a design in Verilator on our stimulus: the fast event-free CPU reference.
+"""Run a design in Verilator on our stimulus: the fast cycle-based CPU baseline.
 
 Verilator compiles the RTL to a C++ class. A generated main loads the stimulus
 into memory, then for every (test, cycle) row applies the inputs, settles the
@@ -52,10 +52,10 @@ int main(int, char **argv) {{
     FILE *file = fopen(argv[1], "rb");
     if (!file || fread(stim.data(), 8, stim.size(), file) != stim.size()) return 1;
     fclose(file);
-    std::vector<Model> models(threads);  // built before the clock starts
+    std::vector<Model> models(threads);  // built before the timer starts
 
-    // With several threads the workers start before the clock as well and wait at a
-    // gate until all of them are running, so creating threads is never timed. Nor is a
+    // With several threads the workers start before the timer as well and wait on `go`
+    // until all of them are running, so creating threads is never timed. Nor is a
     // model's first eval, which initializes it and takes a lock the workers queue on.
     std::atomic<size_t> ready{{0}}, done{{0}};
     std::atomic<bool> go{{false}};
@@ -73,7 +73,7 @@ int main(int, char **argv) {{
     }}
     while (ready < workers.size()) std::this_thread::yield();
     // New threads start on their parent's core. Give the scheduler a moment to spread
-    // the waiting workers over the cores, where a long-lived thread pool would be.
+    // the waiting workers over the cores, as a long-lived thread pool already would be.
     if (threads > 1) std::this_thread::sleep_for(std::chrono::milliseconds(100));
     if (threads == 1) models[0].dut.eval();  // the same untimed first eval
 

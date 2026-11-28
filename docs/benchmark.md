@@ -1,7 +1,7 @@
 # The benchmark
 
-Four simulators, Verilator in two configurations, on the same random stimulus at four
-batch sizes: the C reference (`cuda/refsim.c`, the packed algorithm on one CPU core),
+Four simulators, Verilator in two configurations, run the same random stimulus at four
+sizes. They are the C reference (`cuda/refsim.c`, the packed algorithm on one CPU core),
 Icarus Verilog, Verilator on one thread and on 24 threads, and the CUDA kernel. Every
 figure is wall-clock time, the median of five runs, in millions of tests per second.
 CPU: Intel Core i9-14900HX, 24 Verilator worker threads. GPU: NVIDIA GeForce RTX 4060
@@ -50,9 +50,9 @@ call) at 1,000,000 tests, with what the cold call adds to the warm run:
 On the ALU the GPU's cold-run overhead falls under 10% of the total time after 38
 million tests through one open simulator.
 
-The benchmark only times the simulators. The GPU was checked separately against Icarus
-on each of these one-million-test runs' exact stimulus (`bitlane check --gpu --tests
-1000000`, with each design's cycle count and reset), and matched on all three.
+The benchmark only times the simulators. On the exact stimulus of each of these
+one-million-test runs, the GPU matches Icarus on all three designs:
+`bitlane check --gpu --tests 1000000`, with each design's cycle count and reset.
 
 ## When the GPU wins and when it doesn't
 
@@ -60,12 +60,12 @@ on each of these one-million-test runs' exact stimulus (`bitlane check --gpu --t
 case here: 1,334 million tests per second against 343 million for Verilator on 24
 threads and 290 million for the C reference.
 
-**The C reference's best is at a smaller batch.** Its speed follows the cache sizes. On
+**The C reference peaks at fewer tests per run.** Its speed follows the cache sizes. On
 the ALU, 10,000 and 100,000 tests need 0.2 and 1.8 MiB of net values, inside one core's
 2 MiB L2 cache, and run at 715 and 659 million tests per second. One million tests need
 18 MiB, which spills to the 36 MiB L3 cache, and run at 290 million. Cache misses were
-not counted, so the cause is an inference. A fair summary is that the GPU at its best
-is 1.9 times one CPU core at its best, and 4.6 times at the same batch size.
+not counted, so the cause is an inference. At its best the GPU is 1.9 times one CPU
+core at its best, and 4.6 times at the same number of tests per run.
 
 **It loses to the C reference at 100,000 tests per run and below.** A run of the ALU is
 19 kernel launches and two copies across PCIe however few tests there are. The GPU takes
@@ -77,7 +77,7 @@ and one million tests.
 **It loses on tiny designs.** The mux has 24 gates in 2 levels. The C reference stays
 ahead at every size and the GPU is still 20% behind at one million tests. There the
 GPU takes 0.71 ms on the mux and 0.75 ms on the ALU, which has 12 times the gates,
-because most of the mux's run is not gate evaluation: in an instrumented mux run of
+because most of the mux's run is not gate evaluation. In an instrumented mux run of
 0.75 ms, 0.38 ms was the upload and 0.20 ms the download, 5.25 MB across PCIe in
 pageable memory, and 0.16 ms the kernels.
 
@@ -89,13 +89,13 @@ tests and the C reference 413 million.
 once and closing it gives the GPU 256 million tests per second instead of 1,334
 million. The C reference drops too, from 290 million to 104 million, so cold the GPU is
 still 2.5 times ahead on the ALU, but behind on the mux and the state machine. Either
-one pays off when an open simulator is reused.
+simulator's setup pays off when an open simulator is reused.
 
 **The algorithm matters more than the hardware.** The single-core C reference beats
 Verilator on 24 threads on the mux and the state machine at every size, by 3.6 times
 and by 32 times at one million tests. Verilator simulates one test at a time; packing
 32 tests into a word, which the compiler then vectorizes, is what makes both the C
-version and the GPU version fast.
+reference and the GPU fast.
 
 **The GPU's curve is still rising at one million tests**, on all three designs: from
 100,000 to one million tests it gains 2.3 times on the mux, 3.2 times on the ALU and
@@ -142,7 +142,7 @@ time, the median of five runs. File I/O is never timed for any simulator.
   CUDA context and loaded the kernels, so GPU start-up is not included.
 
 The CPU has 24 physical cores (8 performance, 16 efficiency), so the 24-thread run
-starts one worker per core, but the threads are not pinned and the machine runs under
+starts one worker per core. The threads are not pinned and the machine runs under
 WSL2, so nothing guarantees that 24 cores were busy at once. That column is the
 noisiest in the tables: forty runs of the ALU at one million tests ranged from 175 to
 523 million tests per second with a median of 437, and the full benchmark's medians

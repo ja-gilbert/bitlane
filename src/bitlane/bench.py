@@ -5,9 +5,9 @@ outputs in host memory, so the GPU pays for its upload and download. The C refer
 and the GPU are also timed cold: open + run + close.
 
 Before timing, the workload runs untimed for SETTLE seconds to pay the first-run
-costs and let the CPU's clock settle, and the GPU is woken with WAKE_MS of memory
-fills, because an idle GPU drops to a low clock that a light workload does not bring
-back. docs/benchmark.md, under "What each column includes", has the full method.
+costs and let the CPU's clock settle. Before that the GPU is woken with WAKE_MS of
+memory fills, because an idle GPU drops to a low clock that a light workload does not
+bring back. docs/benchmark.md, under "What each column includes", has the full method.
 """
 
 import ctypes
@@ -59,8 +59,8 @@ def time_native(
     pointers = session.sim, stim_words.ctypes.data, session.probe_words.ctypes.data
     if gpu:
         native.library().bitlane_wake_gpu(WAKE_MS)
-    # Not timed: this open created the CUDA context, the first run loads the kernels and
-    # touches the buffers, and an idle GPU or CPU needs time to come back up to speed.
+    # Not timed: the first open creates the CUDA context, the first run loads the
+    # kernels and touches the buffers, and an idle GPU or CPU needs time to speed up.
     settled = time.perf_counter() + SETTLE
     while time.perf_counter() < settled:
         run(*pointers)
@@ -83,7 +83,7 @@ def benchmark(
     """One row per test count: the warm seconds of every simulator, and under "cold"
     the open + run + close seconds of the C reference and the GPU."""
     # Pin glibc's mmap threshold at its default. Freeing a big buffer otherwise raises
-    # it (up to 32 MB), later opens then reuse the freed memory, and their cold times
+    # it (up to 32 MiB), later opens then reuse the freed memory, and their cold times
     # skip the page faults that a first open pays.
     ctypes.CDLL(None).mallopt(-3, 128 * 1024)  # -3 is M_MMAP_THRESHOLD
     probe_net = native.probe_nets(packed)
@@ -145,9 +145,9 @@ def table(rows: list[dict], top: str, machine: str, repeats: int) -> str:
     lines.append("")
     for name, cold in last["cold"].items():
         warm = last[name]
-        # What a cold call adds to a warm run, mostly opening and closing. Paid once per
-        # open simulator, it is under a tenth of the total once the tests run through it
-        # take nine times as long as it does.
+        # What a cold call adds to a warm run, mostly opening and closing. It is paid
+        # once per open simulator, so it falls under a tenth of the total once the runs
+        # through that simulator add up to nine times the overhead.
         overhead = cold - warm
         amortized = 9 * overhead * last["tests"] / warm
         lines.append(

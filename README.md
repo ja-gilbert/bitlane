@@ -21,10 +21,12 @@ the packing does not (see [Limits](#limits)).
 
 ![Tests per second against tests per run for the mux, the ALU and the state machine](results/throughput.png)
 
-Millions of tests per second at one million tests per run: warm runs (set up once, then
-stimulus in host memory to outputs in host memory), wall clock, median of five. Intel
-Core i9-14900HX with 24 Verilator worker threads; NVIDIA GeForce RTX 4060 Laptop GPU,
-PCIe gen 4 x8. [What each column includes](docs/benchmark.md#what-each-column-includes).
+Millions of tests per second at one million tests per run: wall-clock time, the median
+of five warm runs. A warm run is timed on a simulator that is already set up. The GPU's
+time runs from packed stimulus in host memory to packed outputs in host memory, so the
+PCIe copies count and the packing does not. Intel Core i9-14900HX with 24 Verilator
+worker threads; NVIDIA GeForce RTX 4060 Laptop GPU, PCIe gen 4 x8.
+[What each column includes](docs/benchmark.md#what-each-column-includes).
 
 | design | C reference | Icarus | Verilator, 1 thread | Verilator, 24 threads | GPU |
 |---|---:|---:|---:|---:|---:|
@@ -32,13 +34,15 @@ PCIe gen 4 x8. [What each column includes](docs/benchmark.md#what-each-column-in
 | alu, 297 gates | 290 | 0.533 | 34.7 | 343 | 1,334 |
 | fsm, 14 gates, 20 cycles | 413 | 0.0274 | 0.871 | 12.7 | 364 |
 
-Against the single-core C version, the GPU wins on the ALU at one million tests and
-nowhere else in the full tables; against Verilator on 24 threads it wins on all three
-designs from 100,000 tests up. At 100,000 tests and below a run is mostly fixed cost,
-launch overhead and PCIe copies, and the mux and the state machine have too little work
-per test for the copies to pay off.
-The single-core C version beats Verilator on 24 threads on both small designs: packing
-32 tests into a word is what makes the algorithm fast, on either processor.
+The C reference runs the same packed algorithm as the GPU, on one CPU core. Against it,
+the GPU wins on the ALU at one million tests and nowhere else in the full tables.
+Against Verilator on 24 threads, the GPU wins on all three designs from 100,000 tests
+up. On the ALU, a run of 100,000 tests or fewer is mostly fixed cost: launch overhead
+and PCIe copies. The mux and the state machine have too little work per test for the
+copies to pay off.
+
+The C reference beats Verilator on 24 threads on both small designs: packing 32 tests
+into a word is what makes the algorithm fast, on either processor.
 
 More detail:
 
@@ -54,16 +58,16 @@ More detail:
    and one flip-flop type (positive edge, D input). Enables and synchronous resets
    become logic in front of D. The result is a JSON netlist.
 2. **Levels.** Inputs, constants and flip-flop outputs are level 0. A gate's level is
-   one more than the highest level among its inputs (Kahn's algorithm). Gates in the
-   same level do not depend on each other, so they can all be evaluated at once.
-   Gates left unsorted are on a combinational loop or fed by one, and are reported as
-   an error.
+   one more than the highest level among its inputs, computed with Kahn's algorithm.
+   Gates in the same level do not depend on each other, so they can all be evaluated at
+   once. Gates left unsorted are on a combinational loop or fed by one, and are reported
+   as an error.
 3. **Packing.** The gates are stored as flat arrays sorted by level. Values live in
    `vals[row][word]`, each net in a row: bit `t` of word `w` is the net's value in test
-   `32 * w + t`. A gate is then one bitwise operation per word; a MUX is
+   `32 * w + t`. A gate is then one bitwise expression per word; a MUX is
    `(b & s) | (a & ~s)`. A gate's output takes over the row of a net whose last reader
-   is in an earlier level, the way a register allocator or an ML compiler's memory
-   planner reuses buffers, so the ALU's 318 nets need 148 rows.
+   is in an earlier level. An ML compiler's memory planner reuses buffers the same way.
+   The ALU's 318 nets then need 148 rows.
 4. **The kernel** ([`cuda/kernel.cu`](cuda/kernel.cu)). One launch per level, one
    thread per (gate, word). Thread `i` of a launch takes the level's gate `i / n_words`
    and word `i % n_words`, so neighboring threads read and write neighboring words of
@@ -96,28 +100,26 @@ The benchmark and the profiler have their own commands in
 ## Correctness
 
 Icarus Verilog is the reference. A generated testbench replays the same random stimulus
-through the original Verilog, and every output is compared in every cycle of every
-test. bitlane is two-state (0 or 1) and its flip-flops start at 0 in every test; Icarus
-is four-state, its flip-flops start at x, and it runs the tests back to back in one
+through the original Verilog, and every output is compared in every test, in every cycle
+after reset. bitlane is two-state (0 or 1) and its flip-flops start at 0 in every test.
+Icarus is four-state: its flip-flops start at x. It runs the tests back to back in one
 simulation, so each test starts where the previous one ended. Every test of a clocked
 design therefore begins with a reset cycle, the comparison starts in the cycle after
 it, and an x or z from Icarus after reset counts as a mismatch.
 
 `bitlane check` runs 10,000 random tests of 20 cycles each through the NumPy simulator,
 or through the CUDA kernel with `--gpu`. The test suite compares the NumPy simulator,
-the C version and the CUDA kernel with Icarus on five designs, the kernel with the C
-version word for word, and the Verilator harness with the NumPy simulator. It also
-covers edge cases in the netlist reader (x and z bits, outputs wired straight to an
-input or a constant, two clocks), the level sorter (a combinational loop) and the Icarus
-harness (port names that clash with the testbench, paths with spaces). The benchmark
-itself only times the simulators and compares no outputs; `bitlane check --gpu --tests
-1000000`, with each design's cycle count and reset, ran the GPU on each benchmark's
-exact one-million-test stimulus, and it matched Icarus on all three designs.
+the C reference and the CUDA kernel with Icarus on five designs. It compares the kernel
+with the C reference word for word, and the Verilator harness with the NumPy simulator.
+It also covers edge cases in the netlist reader, the level sorter and the Icarus
+harness. The benchmark only times the simulators;
+`bitlane check --gpu --tests 1000000`, with each design's cycle count and reset, shows
+that the GPU matches Icarus on each benchmark's exact one-million-test stimulus.
 
 ## Limits
 
-- One clock, positive edge only, no memories, no latches. An asynchronous reset is
-  rejected by the Yosys flow. The reset must be synchronous and active-high: `--reset`
+- One clock, positive edge only, no memories, no latches. The reset must be synchronous
+  (the Yosys flow rejects an asynchronous one) and active-high: `--reset`
   holds the named port at 1 in the first cycle only, and that cycle must leave every
   flip-flop at a known value.
 - Two-state only: an x in the netlist becomes 0 with a warning, a z is an error.
@@ -128,10 +130,9 @@ exact one-million-test stimulus, and it matched Icarus on all three designs.
 - The designs are tiny, 14 to 297 gates. Nothing here says how a large design behaves.
 - The headline is packed-simulation throughput. Packing a million ALU tests in NumPy
   takes about 70 ms and unpacking the outputs about 35 ms, against 0.75 ms for the run
-  itself, so with packing and unpacking counted the current code does about 9 million
+  itself, so with packing and unpacking counted the throughput is about 9 million
   tests per second.
-- The C reference is single-threaded. The GPU at its best is 1.9 times one core at its
-  best batch size, so a multi-threaded C version would very likely overtake it.
+- The C reference is single-threaded: a multi-threaded version was not built.
 - One machine, one laptop GPU. The numbers move with temperature and background load.
   Verilator's 24-thread figure is the noisiest: the threads are not pinned, and the
   slowest one decides the time.
@@ -144,7 +145,7 @@ exact one-million-test stimulus, and it matched Icarus on all three designs.
 | `src/bitlane/netlist.py` | the JSON reader: nets, gates, flip-flops, the clock |
 | [`src/bitlane/levels.py`](src/bitlane/levels.py) | level sorting, row assignment and the packed arrays |
 | [`src/bitlane/refsim.py`](src/bitlane/refsim.py) | the NumPy simulator, the readable version of the algorithm |
-| [`cuda/refsim.c`](cuda/refsim.c), [`cuda/kernel.cu`](cuda/kernel.cu), `cuda/bitlane.h` | the C baseline, the CUDA kernel, their shared interface |
+| [`cuda/refsim.c`](cuda/refsim.c), [`cuda/kernel.cu`](cuda/kernel.cu), `cuda/bitlane.h` | the C reference, the CUDA kernel, their shared interface |
 | `src/bitlane/native.py` | calls the C and CUDA code through ctypes |
 | `src/bitlane/stimulus.py` | random stimulus, with the reset port held at 1 in the first cycle |
 | `src/bitlane/icarus.py`, `src/bitlane/verilator.py` | the Icarus harness and compare; the Verilator harness |

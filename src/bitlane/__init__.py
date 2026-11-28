@@ -57,7 +57,7 @@ def main() -> None:
 
 
 def synthesize(args: argparse.Namespace) -> tuple[str, Path]:
-    """Synthesize args.verilog to build/<top>.json; the top name and that path."""
+    """Synthesize args.verilog to build/<top>.json and return (top, path)."""
     top = args.top or args.verilog.stem
     out = Path("build") / f"{top}.json"
     synth(args.verilog, top, out)

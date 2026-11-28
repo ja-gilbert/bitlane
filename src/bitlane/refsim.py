@@ -1,11 +1,12 @@
-"""Packed-bit reference simulator: 32 tests per 32-bit word.
+"""The NumPy simulator: the packed-bit algorithm, 32 tests per 32-bit word.
 
-Bit t of word w of a net is its value in test 32*w + t, so one bitwise operation
+Bit t of word w of a net is its value in test 32*w + t, so one bitwise expression
 runs a gate for 32 tests at once. A MUX is (b & s) | (a & ~s): b's bit where s
 is 1, a's bit where s is 0.
 
-Flops start at 0, so a design must be reset by its own stimulus before its
-outputs mean anything. The README's "How it works" has the layout and the cycle.
+Flops start at 0. Real flops do not start at a known value (Icarus starts them
+at x), so a design must be reset by its own stimulus before its outputs can be
+compared. The README's "How it works" has the layout and the cycle.
 """
 
 from itertools import pairwise
@@ -77,7 +78,7 @@ def unpack_outputs(packed: Packed, vals: np.ndarray, n_tests: int) -> dict:
 
 
 def simulate(packed: Packed, inputs: dict[str, np.ndarray]) -> dict:
-    """Outputs of a clocked design, cycle by cycle.
+    """Outputs of a design, cycle by cycle.
 
     inputs[port] and the returned outputs[port] are (n_cycles, n_tests) arrays.
     """

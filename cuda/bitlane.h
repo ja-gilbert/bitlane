@@ -4,19 +4,19 @@
 // (src/bitlane/native.py).
 //
 // open  copies the netlist and allocates every buffer, once.
-// run   simulates n_cycles cycles from reset and can be called again and again: a warm
+// run   simulates n_cycles cycles and can be called again and again: a warm
 //       run. stim_words[cycle][i] is the packed row of input net stim_net[i], and
 //       probe_words[cycle][i] receives the packed row of output net probe_net[i].
 // close frees everything.
 //
 // Every net index (in_nets, out_net, flop_d, flop_q, stim_net, probe_net) is a row of
 // the value array and n_nets is the number of rows: Python gives each net a row
-// (src/bitlane/levels.py), nets whose lifetimes do not overlap share one, and no gate
-// writes a row that another gate of its level reads. A row holds one uint32 word per
-// 32 tests; row 0 is constant 0 and row 1 constant 1;
-// gates arrive sorted by level. Every cycle: apply the stimulus rows, evaluate the gates
-// level by level, copy the probe rows out, then let every flop capture its D (read all
-// D before writing any Q). Every run starts with all flops at 0.
+// (src/bitlane/levels.py), nets whose lifetimes do not overlap can share one, and no
+// gate writes a row that another gate of its level reads. A row holds one uint32 word
+// per 32 tests. Row 0 is constant 0 and row 1 is constant 1. Gates arrive sorted by
+// level. Every cycle: apply the stimulus rows, evaluate the gates level by level, copy
+// the probe rows out, then let every flop capture its D (read all D before writing any
+// Q). Every run starts with all flops at 0.
 #pragma once
 #include <stdint.h>
 
