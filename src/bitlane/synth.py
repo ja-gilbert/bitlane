@@ -12,11 +12,11 @@ def synth(verilog: Path, top: str, out: Path) -> None:
     """Flatten module `top` of `verilog` to simple gates and $_DFF_P_ flops.
 
     Writes the Yosys JSON netlist to `out`. Yosys prints its own warnings and
-    errors; if it fails, exit with a one-line message.
+    errors; if it fails, synth exits with a one-line message.
     """
     out.parent.mkdir(parents=True, exist_ok=True)
-    # The whole run as one script, with the paths quoted because Yosys splits commands
-    # at spaces, and the flow pasted in because its script command keeps the quotes.
+    # The whole run is one script. Yosys splits commands at spaces, so the paths are
+    # quoted. Its `script` command does not strip quotes, so the flow is pasted in.
     run = out.with_suffix(".ys")
     run.write_text(
         f'read_verilog "{verilog}"\n'

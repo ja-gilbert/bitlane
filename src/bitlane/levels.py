@@ -3,8 +3,9 @@
 gate_levels() puts each gate one level above the highest of its inputs, so the
 gates of one level can all be evaluated at once. pack() lays the gates out in
 level order as flat arrays and gives every net a row of the value array. A gate's
-output takes over the row of a net whose last reader is in an earlier level, so far
-fewer rows are needed (148 for the ALU's 318 nets). The README explains both.
+output takes over the row of a net whose last reader is in an earlier level, so
+fewer rows are needed (148 for the ALU's 318 nets). The README's "How it works"
+explains levels and packing.
 """
 
 from collections import defaultdict, deque
@@ -34,7 +35,7 @@ def gate_levels(netlist: Netlist) -> list[int]:
                 waiting[i] += 1
 
     net_level = defaultdict(int)  # inputs, constants and flop outputs stay at 0
-    level = [0] * len(gates)  # 0 means not levelled yet
+    level = [0] * len(gates)  # 0 means not leveled yet
     ready = deque(i for i, count in enumerate(waiting) if count == 0)
     while ready:
         i = ready.popleft()
@@ -71,11 +72,13 @@ class Packed:
 def assign_rows(
     netlist: Netlist, gates: list[Gate], level: list[int]
 ) -> tuple[np.ndarray, int]:
-    """A row for every net, with `gates` in level order: (row per net, number of rows).
+    """Give every net a row. `gates` must be in level order.
+
+    Returns (row per net, number of rows).
 
     A gate's output reuses the row of a net whose last reader is in an earlier
     level, so no gate of a level writes a row another gate of that level reads.
-    The constants, the ports and the flop D and Q nets keep their rows for good.
+    The rows of the constants, the ports and the flop D and Q nets are never reused.
     """
     last_reader = {}  # net -> the highest level that reads it
     for gate, lv in zip(gates, level):
@@ -105,7 +108,8 @@ def assign_rows(
 def pack(netlist: Netlist) -> Packed:
     """Sort the gates by level, give every net a row, and pack the arrays."""
     level = gate_levels(netlist)
-    # stable keeps each level in netlist order: the layout the published benchmarks used
+    # A stable sort keeps each level in netlist order, so the layout does not depend on
+    # how NumPy orders ties.
     order = np.argsort(level, kind="stable")
     gates = [netlist.gates[i] for i in order]
     row, n_rows = assign_rows(netlist, gates, [level[i] for i in order])
@@ -119,7 +123,8 @@ def pack(netlist: Netlist) -> Packed:
         kind=np.array([KINDS.index(gate.kind) for gate in gates], dtype=np.uint8),
         in_nets=in_nets,
         out_net=row[[gate.output for gate in gates]],
-        # gates per level (index = level, none at 0), running total = start offsets
+        # bincount counts the gates of each level (none at level 0), and the running
+        # total is each level's start.
         level_start=np.cumsum(np.bincount(level, minlength=1), dtype=np.int32),
         flop_d=row[[flop.d for flop in netlist.flops]],
         flop_q=row[[flop.q for flop in netlist.flops]],

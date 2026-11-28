@@ -1,8 +1,8 @@
 // The C reference simulator: the same packed-bit algorithm as refsim.py, in plain C.
 // It is the CPU baseline of the benchmark and the code the CUDA kernel is ported from.
 //
-// Bit t of vals[net * n_words + w] is the net's value in test 32*w + t.
-// Net 0 is constant 0 and net 1 is constant 1. Gates arrive sorted by level.
+// Bit t of vals[row * n_words + w] is the value, in test 32*w + t, of the net on that
+// row. Gates arrive sorted by level.
 
 #include <stdlib.h>
 #include <string.h>
@@ -15,11 +15,11 @@ struct bitlane_sim {
     int n_words, n_cycles, n_levels, n_flops, n_stim, n_probe;
     int32_t *level_start, *in_nets, *out_net, *flop_d, *flop_q, *stim_net, *probe_net;
     uint8_t *kind;
-    uint32_t *vals;  // one row of n_words per net
+    uint32_t *vals;  // n_nets rows of n_words words
     uint32_t *next;  // one row per flop: what it will capture at the edge
 };
 
-// A private copy of `count` elements of `size` bytes, so the caller may free its own.
+// A private copy of `count` elements of `size` bytes, so the caller may free its arrays.
 static void *copy_of(const void *source, size_t count, size_t size) {
     void *copy = malloc(count * size + 1);  // + 1: never ask for zero bytes
     memcpy(copy, source, count * size);
@@ -49,18 +49,18 @@ bitlane_sim *bitlane_open(
     sim->probe_net = copy_of(probe_net, n_probe, sizeof(int32_t));
     sim->vals = calloc((size_t)n_nets * n_words + 1, sizeof(uint32_t));
     sim->next = malloc(((size_t)n_flops * n_words + 1) * sizeof(uint32_t));
-    memset(sim->vals + n_words, 0xFF, n_words * sizeof(uint32_t));  // net 1 is constant 1
+    memset(sim->vals + n_words, 0xFF, n_words * sizeof(uint32_t));  // row 1 is constant 1
     return sim;
 }
 
 void bitlane_run(bitlane_sim *sim, const uint32_t *stim_words, uint32_t *probe_words) {
     int n_words = sim->n_words;
-    size_t row = (size_t)n_words * sizeof(uint32_t);  // bytes in one net's words
+    size_t row = (size_t)n_words * sizeof(uint32_t);  // bytes in one row
     uint32_t *vals = sim->vals, *next = sim->next;
     const int32_t *in_nets = sim->in_nets;
 
-    // Every run starts from reset. Only the flop outputs carry state from one run to the
-    // next: every other net is an input, a constant, or recomputed before it is read.
+    // Every run starts with all flops at 0. Only the flop outputs carry state from one run
+    // to the next: every other net is an input, a constant, or recomputed before it is read.
     for (int f = 0; f < sim->n_flops; f++)
         memset(vals + (size_t)sim->flop_q[f] * n_words, 0, row);
 
@@ -76,9 +76,8 @@ void bitlane_run(bitlane_sim *sim, const uint32_t *stim_words, uint32_t *probe_w
                 const uint32_t *b = vals + (size_t)in_nets[3 * g + 1] * n_words;
                 const uint32_t *s = vals + (size_t)in_nets[3 * g + 2] * n_words;
                 uint32_t *y = vals + (size_t)sim->out_net[g] * n_words;
-                // One statement per word of 32 tests. On the GPU each (gate, word) is a
-                // thread that runs this switch once. Here the switch sits outside the word
-                // loop so the compiler can vectorise each loop: 2 to 4 times faster.
+                // On the GPU each (gate, word) is a thread that runs this switch once.
+                // Here it sits outside the word loop so the compiler can vectorize each loop.
                 switch (sim->kind[g]) {
                 case NOT: for (int w = 0; w < n_words; w++) y[w] = ~a[w]; break;
                 case AND: for (int w = 0; w < n_words; w++) y[w] = a[w] & b[w]; break;

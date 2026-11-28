@@ -39,8 +39,8 @@ def icarus_mismatch(verilog: Path, top: str, workdir: Path) -> str | None:
 
 
 def test_names_cannot_clash_with_the_testbench(tmp_path):
-    # Each once broke the harness: a top module called tb, the testbench's own name,
-    # and ports called clk, tb_clk or tb_stim, names of nets the testbench declared.
+    # Names a testbench is likely to use itself: a top module called tb, and ports
+    # called clk, tb_clk and tb_stim (the testbench does declare a tb_stim).
     verilog = tmp_path / "design.v"  # not tb.v: run_icarus writes its testbench there
     verilog.write_text(
         "module tb(input wire clk, input wire tb_clk, input wire tb_stim,\n"

@@ -1,7 +1,7 @@
 """Run a design in Icarus Verilog on our stimulus and read back what it computed.
 
 A generated testbench loads one row of input bits per (test, cycle) from a hex
-file and, for every row, drives the inputs after the clock edge, samples the
+file. For every row it drives the inputs after the clock edge, samples the
 outputs one time unit before the next edge, then makes the edge: the cycle model
 of refsim. The tests run back to back in one simulation, which is why the compare
 starts after the reset cycle (see "Correctness" in the README).
@@ -23,7 +23,7 @@ from bitlane.netlist import Netlist
 TESTBENCH = """\
 `timescale 1ns/1ps
 // An escaped name runs from the backslash to the next space and may hold a hyphen,
-// which an ordinary name cannot, so no module of the design can be called this.
+// which an ordinary name cannot, so no ordinary module name can clash with this one.
 module \\bitlane-tb ;
 {signals}
     {top} dut({connections});
@@ -74,7 +74,7 @@ def testbench(netlist: Netlist, top: str, n_rows: int, stim: Path, out: Path) ->
     ports = netlist.inputs | netlist.outputs
     inputs, outputs = driven_inputs(netlist), list(netlist.outputs)
     clock = netlist.clock
-    signals = [f"    reg dut_{clock} = 0;"] if clock else []  # only a clocked design
+    signals = [f"    reg dut_{clock} = 0;"] if clock else []
     signals += [f"    reg [{len(ports[n]) - 1}:0] dut_{n};" for n in inputs]
     signals += [f"    wire [{len(ports[n]) - 1}:0] dut_{n};" for n in outputs]
     memories = [
@@ -105,10 +105,12 @@ def run_icarus(
     workdir: Path,
     repeats: int = 1,
 ) -> tuple[dict, dict, float]:
-    """Icarus's outputs for `inputs` (each (n_cycles, n_tests)) in the same shape,
-    per port an (n_cycles, n_tests) mask of where Icarus printed x or z, and the
-    seconds the simulation took between the "loaded" and "simulated" markers: the
-    median of `repeats` runs."""
+    """Run `inputs` (each (n_cycles, n_tests)) through Icarus `repeats` times.
+
+    Returns Icarus's outputs in the same shape, per port a mask of that shape that is
+    True where Icarus printed x or z, and the median seconds between the "loaded" and
+    "simulated" markers.
+    """
     workdir = workdir.resolve()  # the testbench embeds the paths; keep them absolute
     workdir.mkdir(parents=True, exist_ok=True)
     n_cycles, n_tests = next(iter(inputs.values())).shape

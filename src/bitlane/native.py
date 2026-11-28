@@ -2,7 +2,7 @@
 
 cuda/ builds one shared library with CMake. Both simulators have the same three
 calls (see cuda/bitlane.h): open copies the netlist and allocates every buffer,
-run simulates one batch of tests and can be repeated, close frees everything.
+run simulates every test once and can be repeated, close frees everything.
 Python hands over the Packed arrays as pointers and the stimulus already packed
 for every cycle, so a run has no Python in its loop. `gpu=True` picks the kernel.
 """
@@ -93,9 +93,12 @@ def open_session(
 
 
 def run(session: Session, stim_words: np.ndarray) -> np.ndarray:
-    """One warm run from reset: the packed outputs, (n_cycles, n_probe, n_words), for
-    packed stimulus of shape (n_cycles, n_stim, n_words). The returned array belongs to
-    the session and the next run overwrites it."""
+    """One warm run, with all flops starting at 0.
+
+    Returns the packed outputs, (n_cycles, n_probe, n_words), for packed stimulus of
+    shape (n_cycles, n_stim, n_words). The returned array belongs to the session and
+    the next run overwrites it.
+    """
     if session.sim is None:
         raise ValueError("the session is closed")
     if stim_words.shape != session.stim_shape:  # the C code trusts the shape blindly
