@@ -1,23 +1,16 @@
 # bitlane
 
-A gate-level logic simulator that runs on the GPU. Yosys flattens a Verilog design into
-AND, OR, XOR, NOT and MUX gates plus D flip-flops, Python sorts the gates into levels,
-and a CUDA kernel evaluates one level per launch for many tests at once. Each 32-bit
-word holds the value of one net in 32 different tests, one test per bit, so a single
-AND instruction simulates an AND gate 32 times. The NumPy, C and CUDA versions are
-checked against Icarus Verilog, cycle by cycle, on random tests by `bitlane check` and
-the test suite; the benchmark only times them.
+bitlane is a gate-level logic simulator that runs on the GPU. Yosys flattens a Verilog
+design into gates and D flip-flops, Python sorts the gates into levels, and a CUDA
+kernel evaluates one level per launch. Each 32-bit word holds one net's value in 32
+tests, one test per bit. Its outputs are checked against Icarus Verilog (see
+[Correctness](#correctness)).
 
-**The result.** On an 8-bit ALU (297 gates) the GPU simulates one million random tests
-at 1.3 billion tests per second. That is 3.9 times Verilator on 24 worker threads in
-the table below, but that column is noisy: across benchmark runs the ratio has been
-2.6 to 3.9, and against the median of forty Verilator runs it is about 3. It is also
-1.9 times a vectorized single-core C version of the same algorithm at its best batch
-size (4.6 times at the same batch size). With 100,000 tests per run or fewer, or on
-designs of one or two dozen gates, that single-core C version beats the GPU; Verilator
-on 24 threads beats it only at 10,000 tests or fewer. The time runs from packed
-stimulus in host memory to packed outputs in host memory, so the PCIe copies count and
-the packing does not (see [Limits](#limits)).
+**The result.** On an 8-bit ALU (297 gates), the GPU simulates one million random tests
+at about 1.3 billion tests per second. That is about 3 times Verilator on 24 threads.
+The ratio has been 2.6 to 3.9 across benchmark runs, and the table below is from the
+3.9 run. It is also 1.9 times the C reference, the same algorithm on one CPU core, with
+each at its best tests per run.
 
 ![Tests per second against tests per run for the mux, the ALU and the state machine](results/throughput.png)
 
